@@ -1,6 +1,6 @@
-import React, { useState } from 'react';
-import { View, Text, StyleSheet, TextInput, TouchableOpacity, ScrollView, useWindowDimensions } from 'react-native';
-import { User, Sparkles, X, Copy, Plus } from 'lucide-react-native';
+import React, { useState, useEffect } from 'react';
+import { View, Text, StyleSheet, TextInput, TouchableOpacity, ScrollView, useWindowDimensions, ActivityIndicator } from 'react-native';
+import { User, Sparkles, X, Copy, Download, CheckCircle } from 'lucide-react-native';
 import * as Clipboard from 'expo-clipboard';
 import { theme } from '../styles/theme';
 import { llamaManager } from '../models/LlamaManager';
@@ -13,15 +13,46 @@ interface AgentPanelProps {
 export const AgentPanel = ({ onClose, onInsertCode }: AgentPanelProps) => {
   const { width } = useWindowDimensions();
   const isMobile = width < 768;
+  
   const [prompt, setPrompt] = useState('');
   const [messages, setMessages] = useState<{role: 'user'|'agent', text: string, code?: string}[]>([
-    { role: 'agent', text: 'Hello! I am Vibe AI. I can help you write code for your Android project. Try asking me "Create a button component"!' }
+    { role: 'agent', text: 'Hello! I am Vibe AI. I can help you write code for your Android project.' }
   ]);
   const [isGenerating, setIsGenerating] = useState(false);
+  const [isModelReady, setIsModelReady] = useState(false);
+  const [isDownloading, setIsDownloading] = useState(false);
+  const [downloadProgress, setDownloadProgress] = useState(0);
+
+  useEffect(() => {
+    checkModel();
+  }, []);
+
+  const checkModel = async () => {
+    const ready = await llamaManager.isModelDownloaded();
+    setIsModelReady(ready);
+    if (ready) await llamaManager.initModel();
+  };
+
+  const handleDownload = async () => {
+    setIsDownloading(true);
+    try {
+        await llamaManager.downloadModel((p) => setDownloadProgress(p));
+        await checkModel();
+    } catch (e) {
+        alert("Failed to download model. Check your connection.");
+    } finally {
+        setIsDownloading(false);
+    }
+  };
 
   const handleSend = async () => {
     if (!prompt.trim() || isGenerating) return;
     
+    if (!isModelReady && prompt.toLowerCase().includes('generate')) {
+        alert("Please download the Gemma model first to use the AI scripter!");
+        return;
+    }
+
     const userMessage = prompt;
     setMessages(prev => [...prev, { role: 'user', text: userMessage }]);
     setPrompt('');
@@ -69,6 +100,32 @@ export const AgentPanel = ({ onClose, onInsertCode }: AgentPanelProps) => {
         </TouchableOpacity>
       </View>
 
+      {!isModelReady && !isDownloading && (
+          <View style={styles.modelBanner}>
+              <Text style={styles.bannerText}>Gemma LLM not found on device.</Text>
+              <TouchableOpacity style={styles.downloadLink} onPress={handleDownload}>
+                  <Download color={theme.colors.primary} size={16} />
+                  <Text style={styles.downloadText}>Download AI Model (2.1GB)</Text>
+              </TouchableOpacity>
+          </View>
+      )}
+
+      {isDownloading && (
+          <View style={styles.modelBanner}>
+              <Text style={styles.bannerText}>Downloading Gemma: {(downloadProgress * 100).toFixed(1)}%</Text>
+              <View style={styles.progressBar}>
+                  <View style={[styles.progressFill, { width: `${downloadProgress * 100}%` }]} />
+              </View>
+          </View>
+      )}
+
+      {isModelReady && (
+           <View style={styles.readyBanner}>
+               <CheckCircle color={theme.colors.primary} size={14} />
+               <Text style={styles.readyText}>Local Engine: Gemma 2b Ready</Text>
+           </View>
+      )}
+
       <ScrollView style={styles.chatArea}>
         {messages.map((msg, index) => (
           <View key={index} style={msg.role === 'agent' ? styles.message : styles.userMessage}>
@@ -104,6 +161,12 @@ export const AgentPanel = ({ onClose, onInsertCode }: AgentPanelProps) => {
             </View>
           </View>
         ))}
+        {isGenerating && (
+             <View style={styles.loadingArea}>
+                 <ActivityIndicator color={theme.colors.primary} size="small" />
+                 <Text style={styles.loadingText}>Gemma is thinking...</Text>
+             </View>
+        )}
       </ScrollView>
 
       <View style={styles.inputArea}>
@@ -115,7 +178,7 @@ export const AgentPanel = ({ onClose, onInsertCode }: AgentPanelProps) => {
           onChangeText={setPrompt}
           onSubmitEditing={handleSend}
         />
-        <TouchableOpacity style={styles.sendButton} onPress={handleSend} disabled={isGenerating}>
+        <TouchableOpacity style={styles.sendButton} onPress={handleSend} disabled={isGenerating || isDownloading}>
           <Text style={styles.sendButtonText}>{isGenerating ? '...' : 'Send'}</Text>
         </TouchableOpacity>
       </View>
@@ -137,7 +200,7 @@ const styles = StyleSheet.create({
     top: 0,
     bottom: 0,
     zIndex: 101,
-    width: '90%', // Almost full screen on mobile
+    width: '90%',
     shadowColor: '#000',
     shadowOffset: { width: -4, height: 0 },
     shadowOpacity: 0.5,
@@ -148,7 +211,7 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     justifyContent: 'space-between',
     alignItems: 'center',
-    marginBottom: theme.spacing.md,
+    marginBottom: theme.spacing.sm,
     paddingBottom: theme.spacing.sm,
     borderBottomWidth: 1,
     borderBottomColor: theme.colors.border,
@@ -162,6 +225,51 @@ const styles = StyleSheet.create({
   version: {
     color: theme.colors.textDim,
     fontWeight: '400',
+  },
+  modelBanner: {
+    backgroundColor: 'rgba(255, 255, 255, 0.05)',
+    padding: 12,
+    borderRadius: 8,
+    marginBottom: 16,
+    borderWidth: 1,
+    borderColor: 'rgba(0, 229, 255, 0.2)',
+  },
+  bannerText: {
+    color: theme.colors.text,
+    fontSize: 12,
+    marginBottom: 8,
+  },
+  downloadLink: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 8,
+  },
+  downloadText: {
+    color: theme.colors.primary,
+    fontSize: 12,
+    fontWeight: '700',
+  },
+  progressBar: {
+    height: 4,
+    backgroundColor: 'rgba(255,255,255,0.1)',
+    borderRadius: 2,
+    overflow: 'hidden',
+  },
+  progressFill: {
+    height: '100%',
+    backgroundColor: theme.colors.primary,
+  },
+  readyBanner: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 6,
+    marginBottom: 16,
+    opacity: 0.8,
+  },
+  readyText: {
+    color: theme.colors.primary,
+    fontSize: 11,
+    fontFamily: theme.typography.code,
   },
   chatArea: {
     flex: 1,
@@ -259,11 +367,22 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
     marginRight: theme.spacing.sm,
   },
+  loadingArea: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 8,
+    paddingVertical: 10,
+  },
+  loadingText: {
+    color: theme.colors.textDim,
+    fontSize: 12,
+    fontStyle: 'italic',
+  },
   inputArea: {
     flexDirection: 'row',
     alignItems: 'center',
     marginTop: theme.spacing.sm,
-    paddingBottom: 20, // Space for navigation bar
+    paddingBottom: 20, 
   },
   input: {
     flex: 1,

@@ -3,13 +3,11 @@ import * as FileSystem from 'expo-file-system';
 
 // Only import llama.rn on native platforms
 let initLlama: any;
-let LlamaContext: any;
 
 if (Platform.OS !== 'web') {
   try {
     const llama = require('llama.rn');
     initLlama = llama.initLlama;
-    LlamaContext = llama.LlamaContext;
   } catch (e) {
     console.error('llama.rn not found or failed to load', e);
   }
@@ -18,21 +16,55 @@ if (Platform.OS !== 'web') {
 class LlamaManager {
   private context: any = null;
   private isLoaded: boolean = false;
+  private downloadProgress: number = 0;
 
-  async initModel(modelUrl: string, modelFileName: string) {
-    if (Platform.OS === 'web') {
-      console.log('LLM not supported on web preview.');
-      return;
-    }
+  // Default Gemma 2b GGUF from HuggingFace (Example URL)
+  private readonly MODEL_URL = 'https://huggingface.co/google/gemma-2b-it-GGUF/resolve/main/gemma-2b-it.q4_k_m.gguf';
+  private readonly MODEL_NAME = 'gemma.gguf';
+
+  async isModelDownloaded(): Promise<boolean> {
+    if (Platform.OS === 'web') return false;
+    const modelPath = `${FileSystem.documentDirectory}${this.MODEL_NAME}`;
+    const fileInfo = await FileSystem.getInfoAsync(modelPath);
+    return fileInfo.exists;
+  }
+
+  async downloadModel(onProgress: (progress: number) => void): Promise<void> {
+    if (Platform.OS === 'web') return;
+
+    const modelPath = `${FileSystem.documentDirectory}${this.MODEL_NAME}`;
+    console.log('Starting download to:', modelPath);
+
+    const downloadResumable = FileSystem.createDownloadResumable(
+      this.MODEL_URL,
+      modelPath,
+      {},
+      (downloadProgress) => {
+        const progress = downloadProgress.totalBytesWritten / downloadProgress.totalBytesExpectedToWrite;
+        this.downloadProgress = progress;
+        onProgress(progress);
+      }
+    );
 
     try {
-      console.log('Checking model...');
-      const modelPath = `${FileSystem.documentDirectory}${modelFileName}`;
+      const result = await downloadResumable.downloadAsync();
+      console.log('Finished downloading to:', result?.uri);
+    } catch (e) {
+      console.error('Download error:', e);
+      throw e;
+    }
+  }
+
+  async initModel() {
+    if (Platform.OS === 'web' || this.isLoaded) return;
+
+    try {
+      const modelPath = `${FileSystem.documentDirectory}${this.MODEL_NAME}`;
+      const isDownloaded = await this.isModelDownloaded();
       
-      const fileInfo = await FileSystem.getInfoAsync(modelPath);
-      if (!fileInfo.exists) {
-         console.log('Model file not found locally.');
-         // In a real app we would download here
+      if (!isDownloaded) {
+         console.log('Model not found. Please download it first.');
+         return;
       }
       
       if (initLlama) {
@@ -53,24 +85,22 @@ class LlamaManager {
 
   async generate(prompt: string, onToken?: (token: string) => void): Promise<string> {
     if (Platform.OS === 'web') {
-      return "Web Preview: I analyze your prompt: " + prompt + ". (Real LLM requires Android/iOS)";
+      return "Web Preview: " + prompt;
     }
 
     if (!this.context || !this.isLoaded) {
-      return "Model not loaded yet. Prompt: " + prompt;
+      const isDownloaded = await this.isModelDownloaded();
+      return isDownloaded ? "Model exists but is not initialized." : "Model is not downloaded.";
     }
 
     try {
       const response = await this.context.completion({
-        prompt,
-        n_predict: 256,
+        prompt: `<start_of_turn>user\n${prompt}<end_of_turn>\n<start_of_turn>model\n`,
+        n_predict: 512,
         temperature: 0.7,
-        top_k: 40,
-        top_p: 0.9,
+        stop: ["<end_of_turn>"],
       }, (data: any) => {
-        if (onToken && data.token) {
-          onToken(data.token);
-        }
+        if (onToken && data.token) onToken(data.token);
       });
       return response.text;
     } catch (e) {
