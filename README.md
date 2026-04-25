@@ -2,11 +2,6 @@
 
 Android Vibe Codeing Scripter is a premium, AI-powered code editor for Android, designed with a stunning glassmorphic "Vibe" aesthetic. It features a local LLM integration for on-device code generation, a side-by-side file explorer, and a robust multi-format export system.
 
-<p align="center">
-  <img src="screenshots/vibe_design.png" width="45%" />
-  <img src="screenshots/vibe_demo.webp" width="45%" />
-</p>
-
 ## ✨ Features
 
 - **Local LLM Integration**: Run Gemma 4 (e2b/e4b) directly on your device for fast, private code generation.
