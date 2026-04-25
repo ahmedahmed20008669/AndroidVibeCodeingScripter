@@ -7,7 +7,8 @@ Android Vibe Codeing Scripter is a premium, AI-powered code editor for Android, 
 ## ✨ Features
 
 - **Local LLM Integration**: Run Gemma 4 (e2b/e4b) directly on your device for fast, private code generation.
-- **AI Agent Panel**: Interactive chat interface with "Insert at Cursor" support—let the AI write your project for you.
+- **AI Agent Panel**: Interactive chat interface with "Insert at Cursor" support and **On-demand Model Downloader**.
+- **On-Device LLM**: Fetches Gemma 2b weights (2.1GB) natively to the device on first run for offline AI scripter capabilities.
 - **Glassmorphic UI**: High-fidelity dark mode with electric teal accents, inspired by modern developer aesthetics.
 - **Multi-Format Export**: Export your files in **JavaScript (.js), Python (.py), Java (.java), or Plain Text (.txt)**.
 - **Responsive Layout**: Optimized for mobile with adaptive overlays and auto-collapsing panels.
@@ -47,7 +48,13 @@ Android Vibe Codeing Scripter is a premium, AI-powered code editor for Android, 
    npx expo run:android
    ```
 
-4. **Web Preview:**
+4. **Prepare the AI Engine:**
+   - Open the app on your device.
+   - Go to the **AI Agent Panel** (Sparkles icon).
+   - Tap **"Download AI Model"** to fetch the Gemma weights (2.1GB).
+   - Once complete, start chatting with your on-device scripter!
+
+5. **Web Preview:**
    ```bash
    npx expo start --web
    ```
