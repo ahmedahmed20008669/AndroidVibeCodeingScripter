@@ -1,5 +1,6 @@
 import { Platform } from 'react-native';
 import * as FileSystem from 'expo-file-system';
+const { documentDirectory } = FileSystem as any;
 
 // Only import llama.rn on native platforms
 let initLlama: any;
@@ -24,7 +25,7 @@ class LlamaManager {
 
   async isModelDownloaded(): Promise<boolean> {
     if (Platform.OS === 'web') return false;
-    const modelPath = `${FileSystem.documentDirectory}${this.MODEL_NAME}`;
+    const modelPath = FileSystem.documentDirectory + this.MODEL_NAME;
     const fileInfo = await FileSystem.getInfoAsync(modelPath);
     return fileInfo.exists;
   }
@@ -32,7 +33,7 @@ class LlamaManager {
   async downloadModel(onProgress: (progress: number) => void): Promise<void> {
     if (Platform.OS === 'web') return;
 
-    const modelPath = `${FileSystem.documentDirectory}${this.MODEL_NAME}`;
+    const modelPath = FileSystem.documentDirectory + this.MODEL_NAME;
     console.log('Starting download to:', modelPath);
 
     const downloadResumable = FileSystem.createDownloadResumable(
@@ -59,7 +60,7 @@ class LlamaManager {
     if (Platform.OS === 'web' || this.isLoaded) return;
 
     try {
-      const modelPath = `${FileSystem.documentDirectory}${this.MODEL_NAME}`;
+      const modelPath = FileSystem.documentDirectory + this.MODEL_NAME;
       const isDownloaded = await this.isModelDownloaded();
       
       if (!isDownloaded) {
